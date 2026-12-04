@@ -37,7 +37,7 @@ export default definePlugin({
   platforms: ['linux', 'darwin', 'win32'],
   languages: LANGUAGES,
   permissions: { network: [HOST] },
-  resources: { memoryMb: 10, cpu: 'low' },
+  resources: { memoryMb: 30, cpu: 'low' },
   widgets: [puzzle, games],
   sources: [lichessSource],
   interludes: [play],
