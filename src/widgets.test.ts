@@ -3,11 +3,14 @@ import assert from 'node:assert/strict';
 import { createCanvas } from '@napi-rs/canvas';
 import * as kit from '@loksly/lcd-canvas-kit';
 import { THEMES, createBaseContext, defaultsOf, type WidgetDefinition } from '@kiosko/sdk';
-import { renderWidget, widgetState } from '@kiosko/sdk/testing';
+import { registerPanelFonts, renderWidget, widgetState } from '@kiosko/sdk/testing';
 import { MIN_PX, SOURCE, type ChessData } from './common.ts';
 import { demoData } from './demo.ts';
 import { games } from './widget-games.ts';
 import { layout, puzzle, revealed, STEP_MS, stepAt } from './widget-puzzle.ts';
+
+// `sizesOf` paints on a canvas of its own: with the panel's letters from the start, not only once `renderWidget` has loaded them.
+registerPanelFonts();
 
 const NOON = new Date(2026, 10, 27, 12, 10).getTime();
 const EVENING = new Date(2026, 10, 27, 21, 10).getTime();
@@ -64,7 +67,9 @@ test('puzzle: whose move, the rating and the themes, in each language', () => {
   const en = renderWidget(puzzle, { size: { w: 480, h: 240 }, locale: 'en', now: NOON });
   const all = en.texts.join(' | ');
   assert.ok(en.texts.includes('Black to move'), all);
-  assert.ok(en.texts.some((t) => t.startsWith('Rating 1969 · Mate in 3 · ')), all);
+  // The rating, then the themes: on one line or wrapped, as the font measures them.
+  assert.ok(en.texts.some((t) => t.startsWith('Rating 1969 · Mate in 3')), all);
+  assert.ok(en.texts.join(' ').includes('Rating 1969 · Mate in 3 · Exposed king'), all);
   assert.ok(!en.texts.some((t) => /Solution/.test(t)), 'no solution at noon');
   const es = renderWidget(puzzle, { size: { w: 480, h: 240 }, locale: 'es', now: NOON });
   assert.ok(es.texts.includes('Juegan negras'), es.texts.join(' | '));
@@ -115,7 +120,9 @@ test('games: how many wait, each opponent with the time left; a message without 
   assert.ok(r.texts.includes('vs Ana_Lopez 1720') && r.texts.includes('2 d 5 h'), r.texts.join(' | '));
   const v = Object.fromEntries(variants().map(([n, d]) => [n, d]));
   assert.deepEqual(renderWidget(games, { size: { w: 320, h: 200 }, locale: 'es', sources: { [SOURCE]: v['no token']! } }).texts, ['Añade un token de Lichess', 'En Ajustes → Fuentes de datos → Lichess']);
-  assert.deepEqual(renderWidget(games, { size: { w: 320, h: 200 }, locale: 'de', sources: { [SOURCE]: v['no games']! } }).texts, ['Keine Partie wartet auf dich']);
+  const none = renderWidget(games, { size: { w: 320, h: 200 }, locale: 'de', sources: { [SOURCE]: v['no games']! } });
+  assert.equal(none.texts.join(' '), 'Keine Partie wartet auf dich');
+  assert.equal(none.outside, 0);
   assert.equal(widgetState(games, 'idle', { sources: { [SOURCE]: v['no games']! } }), true);
   assert.equal(widgetState(games, 'idle', { now: NOON }), false);
 });
