@@ -82,7 +82,8 @@ export function layout(box: Area): { board: Area | null; text: Area | null; capt
   if (min < MIN_BOARD) return { board: null, text: box, caption: false };
   const gap = Math.max(8, Math.round(min * 0.05));
   if (box.w >= box.h * 1.45) {
-    const side = squareSize(box.h) * 8;
+    // Beside a not so wide board the words keep over a third of the tile.
+    const side = squareSize(Math.min(box.h, box.w * 0.62)) * 8;
     const rest = box.w - side - gap;
     if (rest < 80) return { board: { x: box.x + Math.floor((box.w - side) / 2), y: box.y + Math.floor((box.h - side) / 2), w: side, h: side }, text: null, caption: false };
     return { board: { x: box.x, y: box.y + Math.floor((box.h - side) / 2), w: side, h: side }, text: { x: box.x + side + gap, y: box.y, w: rest, h: box.h }, caption: false };
@@ -224,18 +225,24 @@ export function renderPuzzle(g: Graphics, ctx: Ctx): void {
       return;
     }
     const textOnly = !L0.board;
-    const head = clamp(Math.round(textOnly ? Math.min(area.h * 0.36, area.w / 13) : Math.min(area.h / 5.2, area.w / 11)), MIN_PX + 1, 30);
-    const body = clamp(Math.round(head * 0.74), MIN_PX, 20);
+    // A very wide strip: two columns of words.
+    const half = !textOnly && area.w > 640 && area.w > area.h * 3 ? Math.floor((area.w - 24) / 2) : null;
+    // Over 30 px only while every line fits.
+    const head = clamp(Math.round(textOnly ? Math.min(area.h * 0.36, area.w / 13) : Math.min(Math.max(Math.min(area.h / 5.2, 30), area.h / 6.5), (half ?? area.w) / 11)), MIN_PX + 1, 64);
+    const body = clamp(Math.round(head * 0.74), MIN_PX, 48);
     let lines = info(ctx, data, start, step, { head, body });
+    // A column, or two of words, has room for whole sentences.
+    if (half || area.h > head * 12) lines = lines.map((l) => ({ ...l, maxLines: 5 }));
     if (textOnly) {
       // A strip: whose move and the rating on one line, then the rest as it fits.
-      lines = lines.map((l, i) => (i === 0 ? { ...l, text: `${l.text} · ${data.daily!.puzzle.puzzle.rating}` } : l));
+      const first = lines[0]!;
+      const rated = `${first.text} · ${data.daily!.puzzle.puzzle.rating}`;
+      const fits = ctx.kit.measureTracked(g, rated, { size: head, family: ctx.theme.fonts.sansBold }) <= area.w - Math.round(head * 1.2) - 1;
+      if (fits) lines[0] = { ...first, text: rated };
       const themes = themeNames(data.daily!.puzzle.puzzle.themes, ctx.t).join(' · ');
       lines = [lines[0]!, ...(data.outcome ? [lines[1]!] : []), ...(step !== null ? lines.filter((l) => l.tokens) : []), { text: themes || ctx.t(DAILY), size: body, color: c.inkDim }];
     }
-    // A very wide strip: two columns of words.
-    if (!textOnly && area.w > 640 && area.w > area.h * 4) {
-      const half = Math.floor((area.w - 24) / 2);
+    if (half) {
       const left = lines.filter((l) => !l.tokens && l.color !== c.inkFaint);
       const right = lines.filter((l) => l.tokens || l.color === c.inkFaint);
       drawLines(g, ctx, { ...area, w: half }, left, start.turn === 'w');
@@ -259,7 +266,7 @@ export const puzzle = defineWidget({
   icon: 'chess-knight',
   category: 'fun',
   tags: ['chess', 'lichess', 'puzzle'],
-  size: { min: { w: 120, h: 36 }, preferred: { w: 480, h: 240 } },
+  size: { min: { w: 140, h: 36 }, preferred: { w: 480, h: 240 } },
   sources: [SOURCE],
   options,
   redraw: (ctx) => {
