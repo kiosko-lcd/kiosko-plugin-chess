@@ -138,3 +138,20 @@ test('empty: the puzzle without a puzzle, the games without games to list; never
   assert.equal(empty(games, v['demo']), false);
   assert.equal(empty(games), false);
 });
+
+test('games: a square tile puts the board over the list, a column a board per game; a monitor writes bigger', () => {
+  const squares = (size: { w: number; h: number }) => {
+    let n = 0;
+    const g = createCanvas(size.w, size.h).getContext('2d');
+    const theme = THEMES[0]!;
+    const words: { text: string; y: number; size: number }[] = [];
+    const spy = { ...kit, drawTracked: (_: never, text: string, x: number, y: number, o: { size: number }) => (/^[a-h1-8]$/.test(text) ? n++ : words.push({ text, y, size: o.size }), kit.drawTracked(g, text, x, y, o as never)) };
+    games.render(g as never, { ...createBaseContext({ now: NOON, locale: 'en' }), options: defaultsOf(games.options as never), sources: { [SOURCE]: demoData(NOON) }, box: { x: 0, y: 0, ...size }, theme, fonts: theme.fonts, kit: spy } as never);
+    return { boards: n / 16, words };
+  };
+  const square = squares({ w: 440, h: 410 });
+  assert.equal(square.boards, 1);
+  assert.ok(square.words[0]!.y > 250, 'the words under the board');
+  assert.equal(squares({ w: 420, h: 1850 }).boards, 2, 'both games');
+  assert.ok(squares({ w: 1880, h: 390 }).words[0]!.size > 28);
+});

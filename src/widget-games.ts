@@ -42,29 +42,34 @@ export function renderGames(g: Graphics, ctx: Ctx): void {
   clipped(g, box, () => {
     let area = { ...box };
     const first = list[0]!;
-    // The most urgent game's board, beside the list on a wide tile, above it on a tall one.
-    const wide = box.w >= box.h * 1.45 && box.h >= MIN_BOARD && box.w - box.h >= 110;
-    const tall = box.h >= box.w * 1.3 && box.w >= MIN_BOARD && box.h - box.w >= MIN_PX * 3;
-    if (wide || tall) {
-      const side = squareSize(wide ? box.h : box.w) * 8;
-      const bx = wide ? box.x : box.x + Math.floor((box.w - side) / 2);
+    const board = (gm: OwnGame, x: number, y: number, side: number) =>
       drawBoard(g, {
-        x: bx,
-        y: box.y,
+        x,
+        y,
         size: side,
-        board: boardOf(first.fen),
-        orientation: first.color === 'white' ? 'w' : 'b',
+        board: boardOf(gm.fen),
+        orientation: gm.color === 'white' ? 'w' : 'b',
         theme: BOARD_THEMES[o.board] ?? BOARD_THEMES.wood,
         ...MARKS,
-        lastMove: first.lastMove ? uciOf(first.lastMove) : null,
+        lastMove: gm.lastMove ? uciOf(gm.lastMove) : null,
         coords: o.coordinates,
         text: (s, x, y, size, color, align) => kit.drawTracked(g, s, x, y, { size, family: theme.fonts.sansBold, color, align }),
       });
-      const gap = Math.max(8, Math.round(side * 0.05));
+    // The most urgent game's board, beside the list on a wide tile, above it on a square or tall one.
+    const wide = box.w >= box.h * 1.3;
+    const gap = Math.max(8, Math.round(Math.min(box.w, box.h) * 0.05));
+    const side = squareSize(wide ? Math.min(box.h, Math.max(box.w * 0.55, box.w - 260), box.w - gap - 110) : Math.min(box.w, box.h - gap - Math.max(MIN_PX * 5, box.h * 0.2))) * 8;
+    const bx = wide ? box.x : box.x + Math.floor((box.w - side) / 2);
+    // A column with room for more boards: one per game, each over its own row.
+    const boards = side < MIN_BOARD ? 0 : wide ? 1 : Math.max(1, Math.min(list.length, Math.floor((box.h - side * 0.15) / (side * 1.2))));
+    if (boards === 1) {
+      board(first, bx, box.y, side);
       area = wide ? { x: box.x + side + gap, y: box.y, w: box.w - side - gap, h: box.h } : { x: box.x, y: box.y + side + gap, w: box.w, h: box.h - side - gap };
     }
-    const head = clamp(Math.round(Math.min(area.h / 4.2, area.w / 10)), MIN_PX + 1, 28);
-    const body = clamp(Math.round(head * 0.74), MIN_PX, 20);
+    const head = clamp(Math.round(Math.min(area.h / 4.2, area.w / 10)), MIN_PX + 1, 64);
+    // Over 20 px only while the whole list fits.
+    const fit = (area.h - head * 1.35) / (list.length * 1.32);
+    const body = clamp(Math.round(Math.min(head * 0.74, Math.max(20, fit))), MIN_PX, 48);
     let y = area.y;
     const d = Math.round(head * 0.8);
     const hf = { size: head, family: theme.fonts.sansBold, color: c.ink };
@@ -73,8 +78,13 @@ export function renderGames(g: Graphics, ctx: Ctx): void {
     turnDot(g, area.x, y + Math.round((head * 1.3 - d) / 2) - 1, d, first.color === 'white');
     kit.drawTracked(g, kit.truncate(g, headText, area.w - d - 6, hf), area.x + d + 6, y + head, hf);
     y += Math.round(head * 1.35);
-    for (const gm of list) {
-      const lh = Math.round(body * 1.32);
+    const lh = Math.round(body * 1.32);
+    for (const [i, gm] of list.entries()) {
+      if (boards > 1 && i < boards) {
+        if (y + side + gap + lh > box.y + box.h) break;
+        board(gm, bx, y + Math.round(gap / 2), side);
+        y += side + gap;
+      }
       if (y + lh > area.y + area.h + 1) break;
       drawRow(g, ctx, gm, area.x, y + body, area.w, body);
       y += lh;
